@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>광고 지표 시뮬레이터</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preload" href="fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* 글꼴: Pretendard (SIL OFL 1.1, © Kil Hyung-jin) — 페이지와 함께 넣은 파일 */
+@font-face { font-family: 'Pretendard Variable'; font-weight: 45 920; font-style: normal; font-display: swap; src: url('fonts/PretendardVariable.woff2') format('woff2-variations'), url('fonts/PretendardVariable.woff2') format('woff2'); }
+/*
+  v3 리디자인 — 통일 규칙
+  - 색: 파랑 = 목표·예상·좋아짐 / 빨강 = 미달·나빠짐·지금 위치 / 초록 = 통과 / 노랑 = 직접 입력
+  - 글씨: 32 / 20 / 16 / 14(본문) / 13(보조) / 12(캡션) · 굵기 400 / 700 / 800
+  - 간격: 블록 사이 32 · 섹션 위아래 48 · 표·목록 줄 높이 44
+  - 부품: 섹션(왼쪽 번호열 + 내용) · 블록(.bh 머리글 + .row 줄) · 입력칸 .in · 큰 숫자 .kpi
+*/
+:root {
+  --bg: #FFFFFF;
+  --ink: #172033; --ink-2: #5B6578; --ink-3: #8A93A5;
+  --rule: #172033; --line: #E3E7EE; --line-2: #C3CAD6; --soft: #F4F6F9;
+  --blue: #2348C9; --blue-soft: #E8EDFC;
+  --red: #C2372C; --red-soft: #FBE5E2;
+  --green: #137A4B;
+  --in-bg: #FFFBEB; --in-bg-h: #FFF5CC; --in-line: #F5D565; --slider: #FFE680;
+  --in-ink: #172033; --in-unit: #8A93A5; --in-focus: #FFFFFF;
+  --thumb: #FFFFFF;
+  --gap: 32px; --row: 44px;
+  --font: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #10141B; --ink: #E7EBF2; --ink-2: #A2ACBD; --ink-3: #7A8497;
+    --rule: #E7EBF2; --line: #262E3B; --line-2: #3A4456; --soft: #171D27;
+    --blue: #7F9CFF; --blue-soft: #1E2843; --red: #F2857A; --red-soft: #3A1D1A; --green: #5ACB8E;
+    --in-bg: #FFF1B8; --in-bg-h: #FFF6CC; --in-line: #F5D565; --slider: #FFE680; --thumb: #E7EBF2;
+    --in-ink: #1E1A05; --in-unit: #6B6024; --in-focus: #FFF6CF;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #10141B; --ink: #E7EBF2; --ink-2: #A2ACBD; --ink-3: #7A8497;
+  --rule: #E7EBF2; --line: #262E3B; --line-2: #3A4456; --soft: #171D27;
+  --blue: #7F9CFF; --blue-soft: #1E2843; --red: #F2857A; --red-soft: #3A1D1A; --green: #5ACB8E;
+  --in-bg: #FFF1B8; --in-bg-h: #FFF6CC; --in-line: #F5D565; --slider: #FFE680; --thumb: #E7EBF2;
+    --in-ink: #1E1A05; --in-unit: #6B6024; --in-focus: #FFF6CF;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--ink); font: 400 14px/1.6 var(--font); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+input, button { font: inherit; color: inherit; font-variant-numeric: tabular-nums; }
+b, strong { font-weight: 700; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 40px 40px 64px; }
+/* 시각 보정: 왼쪽 열이 가벼워 왼쪽 여백이 넓어 보이는 착시 → 넓은 화면에서 왼쪽 24px, 오른쪽 12px 줄임 */
+@media (min-width: 1340px) { .wrap { position: relative; max-width: 1252px; left: -18px; } }
+.t-blue { color: var(--blue); } .t-red { color: var(--red); } .t-green { color: var(--green); } .t-3 { color: var(--ink-3); }
+.cap { font-size: 12px; color: var(--ink-3); }
+.sub { font-size: 13px; color: var(--ink-2); }
+.num { text-align: right; }
+.scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+/* 부품: 입력칸 — 옅은 크림 + 노란 밑줄, 단위는 칸 안 오른쪽 */
+.in { display: inline-flex; align-items: center; gap: 4px; width: 112px; height: 34px; padding: 0 10px; background: var(--in-bg); border-bottom: 2px solid var(--in-line); border-radius: 6px 6px 2px 2px; transition: background .12s, border-color .12s, box-shadow .12s; cursor: text; }
+.in input { flex: 1; min-width: 0; width: 100%; border: 0; background: transparent; outline: none; text-align: right; font-weight: 700; color: var(--in-ink); padding: 0; }
+.in u { flex: none; text-decoration: none; font-size: 12px; color: var(--in-unit); }
+.in:hover { background: var(--in-bg-h); }
+.in:focus-within { background: var(--in-focus); border-bottom-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+.mark { background: linear-gradient(transparent 14%, var(--slider) 14%, var(--slider) 86%, transparent 86%); padding: 0 5px; font-weight: 700; color: #172033; }
+.btn { font-size: 13px; color: var(--ink-2); background: var(--bg); border: 1px solid var(--line-2); border-radius: 6px; height: 30px; padding: 0 12px; cursor: pointer; white-space: nowrap; }
+.btn:hover { border-color: var(--ink-3); color: var(--ink); }
+.btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.btn.armed { border-color: var(--red); color: var(--red); background: var(--red-soft); }
+.kpi .cap { display: block; margin-bottom: 4px; }
+.kpi .v { font-size: 32px; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
+.kpi .from { font-size: 16px; font-weight: 400; color: var(--ink-3); margin-right: 6px; letter-spacing: 0; }
+.kpi .sub { margin-top: 6px; }
+.circ { position: relative; display: inline-block; }
+.circ::after { content: ''; position: absolute; inset: -4px -7px; border: 1.5px solid var(--red); border-radius: 50%; transform: rotate(-3deg); pointer-events: none; }
+
+/* 머리말 */
+.mast { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--ink-2); padding-bottom: 10px; border-bottom: 3px solid var(--rule); }
+.head { display: grid; grid-template-columns: 128px minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); padding: 28px 0 32px; align-items: end; }
+.head h1 { grid-column: 1 / 3; font-size: 44px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
+.head .intro p { color: var(--ink-2); }
+.toc { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 12px; font-size: 13px; color: var(--ink-2); }
+.toc a { color: inherit; text-decoration: none; }
+.toc a:hover { color: var(--ink); }
+.toc b { font-weight: 800; color: var(--blue); margin-right: 6px; }
+
+/* 부품: 섹션 */
+section { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: var(--gap); padding: 48px 0; border-top: 1px solid var(--rule); scroll-margin-top: 8px; }
+.side .no { font-size: 48px; font-weight: 800; line-height: 1; color: var(--blue); letter-spacing: -0.03em; }
+.side h2 { font-size: 20px; font-weight: 700; line-height: 1.35; margin-top: 12px; }
+.side h2, .side .sub { word-break: keep-all; }
+.side .sub { margin-top: 8px; }
+.side .sub b { color: var(--blue); }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+.stack > * + * { margin-top: var(--gap); }
+.main { min-width: 0; }
+
+/* 부품: 블록 머리글 + 줄 */
+.bh { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 36px; padding-bottom: 8px; border-bottom: 2px solid var(--rule); }
+.bh h3 { font-size: 16px; font-weight: 700; }
+.bh .r { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.row { display: grid; align-items: center; gap: 12px; min-height: var(--row); border-bottom: 1px solid var(--line); }
+.note { margin-top: 12px; font-size: 13px; color: var(--ink-2); }
+.note b { color: var(--blue); }
+
+/* 표 공통 */
+table.t { width: 100%; border-collapse: collapse; }
+table.t th { height: 36px; font-size: 12px; font-weight: 700; color: var(--ink-2); text-align: right; padding: 0 8px; white-space: nowrap; border-bottom: 1px solid var(--line); }
+table.t td { height: var(--row); text-align: right; padding: 0 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.t th:first-child, table.t td:first-child { text-align: left; padding-left: 0; color: var(--ink-2); }
+table.t td.k { font-weight: 700; }
+table.t .in { width: 100%; min-width: 104px; }
+
+/* 01 원리 */
+.rule { border-bottom: 1px solid var(--line); }
+.rule-h { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: start; width: 100%; padding: 10px 0; background: none; border: 0; text-align: left; cursor: pointer; }
+.rule-h .n { font-weight: 800; color: var(--blue); }
+.rule-h .rt { display: block; font-size: 14px; font-weight: 700; }
+.rule-h .rd { display: block; font-size: 13px; color: var(--ink-2); }
+.rule-h .tog { font-size: 12px; color: var(--ink-3); padding-top: 2px; white-space: nowrap; }
+.rule-h .tog::after { content: ' ⌄'; }
+.rule.open .rule-h .tog::after { content: ' ⌃'; }
+.rule-h:hover .rt { color: var(--blue); }
+.rule-h:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.rule-body { display: none; position: relative; padding: 2px 0 24px 36px; font-size: 13px; color: var(--ink-2); }
+/* 펼친 원리: 번호 아래로 내려오는 세로선으로 '이 원리의 설명'임을 표시하고, 다음 원리와 여백을 둠 */
+.rule-body::before { content: ''; position: absolute; left: 5px; top: 0; bottom: 20px; width: 2px; border-radius: 1px; background: var(--blue-soft); }
+.rule.open { border-bottom-color: var(--line-2); }
+.rule.open + .rule .rule-h { padding-top: 16px; }
+.rule.open .rule-h .tog { color: var(--blue); }
+.rule.open .rule-body { display: block; }
+.rule-body p + p, .rule-body .ex + p, .rule-body ul + p, .rule-body p + ul { margin-top: 8px; }
+.rule-body b { color: var(--ink); }
+.ex { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 2px 0 10px; }
+.ex > div { padding: 10px 12px; background: var(--soft); border-radius: 6px; line-height: 1.55; }
+.ex b { display: block; font-size: 13px; }
+.ex .tg { display: inline-block; margin: 2px 0 4px; font-size: 12px; font-weight: 700; color: var(--blue); }
+.ways4 { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
+.ways4 li::before { content: '· '; color: var(--ink-3); }
+.ways4.why { grid-template-columns: 1fr; }
+
+/* 용어 사전 */
+.gloss-body { display: none; }
+.gloss.open .gloss-body { display: grid; }
+.gloss2 { column-gap: var(--gap); row-gap: 0; }
+.gh { height: 36px; display: flex; align-items: center; font-size: 12px; font-weight: 700; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+.term-row { grid-template-columns: 56px minmax(0, 1fr) auto; }
+.term-row b { font-weight: 800; }
+.term-row .f { font-size: 13px; font-weight: 700; color: var(--blue); white-space: nowrap; }
+
+/* 02 내 광고 지표 · 방법 A·B */
+table.metric { table-layout: fixed; min-width: 820px; }
+table.metric th:first-child, table.metric td:first-child { width: 96px; }
+table.metric th:first-child { color: var(--ink); }
+table.metric td:first-child { font-size: 12px; color: var(--ink-3); }
+table.metric td { font-size: 15px; }
+table.metric.calc { margin-top: 4px; }
+table.metric.calc td:not(:first-child) { font-weight: 700; }
+.a-row { grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1.2fr) 128px; }
+.a-row .to { font-weight: 800; color: var(--blue); }
+.a-empty { padding: 14px 0; font-size: 14px; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+.a-empty b { color: var(--green); }
+.b-row { grid-template-columns: 64px minmax(0, 1fr) 112px; }
+.goal-in { width: 84px; }
+#wiRes { padding-top: 16px; }
+
+/* 03 진단 */
+.quad { display: grid; grid-template-columns: 1fr 1fr; }
+.qh { height: 30px; display: flex; align-items: center; font-size: 12px; font-weight: 700; color: var(--ink-3); border-bottom: 1px solid var(--line); }
+.qh:nth-child(even) { padding-left: 12px; border-left: 1px solid var(--line); }
+.qh.on { color: var(--ink); }
+.q { position: relative; padding: 10px 12px 12px 0; min-height: 84px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--ink-3); line-height: 1.5; }
+.q:nth-child(even) { padding-left: 12px; border-left: 1px solid var(--line); }
+.q b { display: block; font-size: 14px; color: var(--ink-2); margin-bottom: 2px; }
+.q .rowlab { display: block; font-size: 11px; color: var(--ink-3); margin-bottom: 2px; }
+.q.now { color: var(--ink-2); }
+.q.now.sr { background: var(--red-soft); } .q.now.sr b { color: var(--red); }
+.q.now.sb { background: var(--blue-soft); } .q.now.sb b { color: var(--blue); }
+.q.now.sm { background: var(--soft); } .q.now.sm b { color: var(--ink); }
+.q .tag { font-size: 12px; font-weight: 400; margin-left: 12px; }
+.q.now.sr .tag { color: var(--red); } .q.now.sb .tag { color: var(--blue); } .q.now.sm .tag { color: var(--ink-2); }
+.q.now.sb .circ::after { border-color: var(--blue); } .q.now.sm .circ::after { border-color: var(--ink-2); }
+.qnum { display: block; margin-top: 6px; font-weight: 700; color: var(--ink); }
+table.heat th, table.heat td { padding: 0 6px; }
+table.heat td { color: var(--ink-3); }
+table.heat td.near { color: var(--ink-2); }
+table.heat td.ok { color: var(--green); font-weight: 700; }
+table.heat td.tgt { color: var(--blue); font-weight: 800; text-decoration: underline; text-underline-offset: 4px; }
+table.heat td.cur { color: var(--red); font-weight: 700; }
+table.heat th.now, table.heat td:first-child.now { color: var(--ink); }
+table.heat th small { display: block; font-size: 11px; font-weight: 400; color: var(--ink-3); line-height: 1; }
+.heat-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--ink-3); }
+.heat-key b { font-weight: 700; }
+
+/* 04 예산 */
+.sim { display: grid; grid-template-columns: 280px minmax(0, 1fr) 224px; gap: var(--gap); }
+.lv-row .in { width: 100%; }
+.lv-row { grid-template-columns: 48px minmax(0, 1fr) 128px; border-radius: 4px; transition: background-color .15s, box-shadow .15s; }
+.lv-row.first { border-bottom-color: var(--line-2); }
+.lv-row.link-hi { background: var(--blue-soft); box-shadow: 0 0 0 4px var(--blue-soft); }
+@keyframes linkFlash { 0%, 60% { background: var(--blue-soft); box-shadow: 0 0 0 4px var(--blue-soft), 0 0 0 5px var(--blue); } 100% { box-shadow: 0 0 0 4px transparent; } }
+.lv-row.link-flash { animation: linkFlash 1.2s ease-out; }
+.rng { position: relative; display: block; }
+.rng input[type="range"] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 26px; margin: 0; background: transparent; cursor: pointer; position: relative; z-index: 1; }
+.rng input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, var(--slider) 0 var(--f, 50%), var(--line) var(--f, 50%) 100%); }
+.rng input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--thumb); border: 1px solid rgba(0,0,0,.16); box-shadow: 0 1px 2px rgba(0,0,0,.12); transition: transform .12s ease; }
+.rng input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.08); }
+.rng input[type="range"]::-moz-range-track { height: 4px; border-radius: 999px; background: var(--line); }
+.rng input[type="range"]::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--slider); }
+.rng input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--thumb); border: 1px solid rgba(0,0,0,.16); }
+.rng input[type="range"]:focus { outline: none; }
+.rng input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--blue-soft), 0 0 0 4px var(--blue); }
+.rng .now { position: absolute; top: 6px; height: 14px; width: 1px; margin-left: -0.5px; left: calc(8px + (100% - 16px) * var(--p)); background: var(--ink-3); opacity: .55; pointer-events: none; }
+.foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.chk { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.chk input { width: 16px; height: 16px; accent-color: var(--blue); margin: 0; }
+.st-row { grid-template-columns: 48px minmax(0, 1fr) 132px; }
+.st-row .lb { font-weight: 700; }
+.bars { position: relative; }
+.bars i { display: block; height: 4px; border-radius: 2px; margin: 3px 0; transition: width .2s ease; }
+.bars .a { background: var(--line-2); }
+.bars .b { background: var(--blue); }
+.bars .b.over { position: relative; border-radius: 2px 0 0 2px; }
+.bars .b.over::after { content: ''; position: absolute; right: -6px; top: -3px; border: 5px solid transparent; border-left: 6px solid var(--blue); } /* 화면 밖까지 커졌다는 표시 */
+.bars .mk { position: absolute; top: -6px; bottom: -6px; border-left: 1.5px dashed var(--ink-2); }
+.st-row .v { text-align: right; line-height: 1.35; }
+.st-row .v b { display: block; font-weight: 800; }
+.st-row .v .up { color: var(--blue); font-weight: 700; } .st-row .v .down { color: var(--red); font-weight: 700; }
+.op { min-height: 30px; display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.fn-pill { display: inline-flex; align-items: center; gap: 8px; margin-left: 60px; padding: 2px 6px; font-size: 13px; color: var(--ink-3); background: none; border: 0; border-radius: 4px; cursor: pointer; text-align: left; }
+.fn-pill:hover, .fn-pill.link-hi { background: var(--blue-soft); color: var(--ink); }
+.fn-pill:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.fn-pill .tag { font-size: 12px; font-weight: 700; }
+.fn-pill.on .tag { color: var(--blue); } .fn-pill.eff .tag { color: var(--red); }
+.fn-pill.on, .fn-pill.eff { color: var(--ink-2); }
+.key { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-3); }
+.key i { display: inline-block; width: 14px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
+.out .kpi { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.out .verdict { margin-top: 8px; font-size: 13px; font-weight: 700; }
+.out .verdict.ok { color: var(--green); } .out .verdict.no { color: var(--red); }
+.msgs p { padding: 12px 0; font-size: 13px; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+.msgs p:last-child { border-bottom: 0; }
+table.scen td.up { color: var(--blue); } table.scen td.down { color: var(--red); }
+table.scen tr.d td { font-size: 13px; font-weight: 700; }
+table.scen tr.d td.flat { color: var(--ink-3); font-weight: 400; }
+table.scen tr.d td:first-child { font-weight: 400; color: var(--ink-3); }
+table.scen td.hl { font-weight: 800; }
+
+/* 3단계 비교 기준 한 줄 (02-B 목표값) */
+.bench { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 12px 16px; background: var(--soft); border-radius: 6px; font-size: 13px; color: var(--ink-2); }
+.bench .lab { font-weight: 700; color: var(--ink); }
+.bench b { font-weight: 800; color: var(--blue); }
+.bench a { margin-left: auto; font-size: 13px; color: var(--blue); text-decoration: none; white-space: nowrap; }
+.bench a:hover { text-decoration: underline; }
+.bench.over { background: var(--blue-soft); }
+.note .warn { display: block; margin-top: 6px; color: var(--ink-2); }
+.note .warn::before { content: '※ '; }
+footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; padding-top: 12px; border-top: 3px solid var(--rule); font-size: 12px; color: var(--ink-3); }
+
+/* 반응형 */
+@media (max-width: 1240px) {
+  .sim { grid-template-columns: 280px minmax(0, 1fr); }
+  .sim .out { grid-column: 1 / -1; }
+  .grid3 { grid-template-columns: 1fr 1fr; }
+  .grid3 > :last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 1080px) {
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .wrap { padding: 24px 16px 48px; }
+  .head, section { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .head h1 { grid-column: auto; font-size: 34px; }
+  section { padding: 36px 0; }
+  .side { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
+  .side .no { font-size: 32px; }
+  .side h2 { margin-top: 0; } .side h2 br { display: none; }
+  .side .sub { flex-basis: 100%; }
+  .grid3, .sim { grid-template-columns: minmax(0, 1fr); }
+  .quad { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .q { word-break: keep-all; overflow-wrap: anywhere; }
+  .grid3 > :last-child, .sim .out { grid-column: auto; }
+  .ex, .ways4 { grid-template-columns: 1fr; }
+  .rule-body { padding-left: 20px; }
+  .term-row { grid-template-columns: 52px minmax(0, 1fr); row-gap: 0; padding: 6px 0; }
+  .term-row .f { grid-column: 2; }
+  .a-row { grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1.3fr); }
+  .a-row .sub { grid-column: 2 / -1; text-align: right; margin-top: -10px; padding-bottom: 6px; }
+  .st-row { grid-template-columns: 44px minmax(0, 1fr) 118px; gap: 8px; }
+  .fn-pill { margin-left: 52px; }
+}
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <div class="mast"><span>Ad Metrics Simulator</span><span>광고비가 매출이 되기까지</span></div>
+  <div class="head">
+    <h1>광고 지표<br>시뮬레이터</h1>
+    <div class="intro">
+      <p>원리 4가지를 먼저 읽고, <span class="mark">노란 칸</span>의 숫자를 바꿔 보세요. 어떤 지표가 결과를 얼마나 움직이는지 바로 보입니다.</p>
+      <nav class="toc"><a href="#s1"><b>01</b>원리</a><a href="#s2"><b>02</b>목표 역산</a><a href="#s3"><b>03</b>진단</a><a href="#s4"><b>04</b>예산</a></nav>
+    </div>
+  </div>
+
+  <!-- 01 원리 -->
+  <section id="s1">
+    <div class="side"><div class="no">01</div><h2>꼭 알아야 할 <br>원리 4가지</h2><p class="sub">모든 계산은 이 네 줄에서 나와요.</p></div>
+    <div class="main stack">
+      <div class="grid2">
+        <div>
+          <div class="bh"><h3>효율의 원리</h3></div>
+          <div class="rule">
+            <button type="button" class="rule-h" aria-expanded="false"><span class="n">1</span><span><span class="rt">ROAS를 올리는 방법은 네 가지뿐</span><span class="rd">ROAS = CTR × CVR × 객단가 ÷ CPM</span></span><span class="tog">자세히</span></button>
+            <div class="rule-body">
+              <ul class="ways4">
+                <li><b>CTR</b> 더 많이 누르게 하기</li>
+                <li><b>CVR</b> 더 많이 사게 하기</li>
+                <li><b>객단가</b> 더 비싸게 팔기</li>
+                <li><b>CPM</b> 더 싸게 보여주기</li>
+              </ul>
+              <p>광고비는 이 식에 없어서, 광고비만 늘려서는 ROAS가 오르지 않습니다.</p>
+            </div>
+          </div>
+          <div class="rule">
+            <button type="button" class="rule-h" aria-expanded="false"><span class="n">2</span><span><span class="rt">예산을 늘리면 효율은 보통 떨어진다</span><span class="rd">광고비 2배 ≠ 매출 2배</span></span><span class="tog">자세히</span></button>
+            <div class="rule-body">
+              <div class="ex">
+                <div><b>A 지금 · 광고비 1,000만 원</b><span class="tg">ROAS 100%</span><br>매출 1,000만 원</div>
+                <div><b>B 예산 2배 · 광고비 2,000만 원</b><span class="tg">ROAS 약 79%</span><br>매출 2,000만 원이 아니라 약 1,570만 원. 늘린 1,000만 원이 번 돈은 570만 원뿐 (늘린 돈의 ROAS 57%)</div>
+              </div>
+              <p><b>왜 떨어질까요?</b></p>
+              <ul class="ways4 why">
+                <li><b>CPM ↑</b> 좋은 자리는 이미 샀으니, 남은 노출은 더 비싸게 사야 해요</li>
+                <li><b>CTR ↓</b> 같은 사람에게 반복해서 보여주면 덜 눌러요</li>
+                <li><b>CVR ↓</b> 관심이 덜한 사람에게까지 닿아서 덜 사요</li>
+              </ul>
+              <p>그래서 증액할 때는 평균 ROAS보다 <b>늘린 돈의 ROAS</b>를 봐야 해요.</p>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="bh"><h3>비용의 원리</h3><span class="r"><button type="button" class="btn" id="rulesAll" aria-expanded="false">모두 펼치기</button></span></div>
+          <div class="rule">
+            <button type="button" class="rule-h" aria-expanded="false"><span class="n">3</span><span><span class="rt">CPM이 오르면 CTR 목표도 같이 오른다</span><span class="rd">20% 비싸게 보여주면 반응도 20% 더 좋아야 본전</span></span><span class="tog">자세히</span></button>
+            <div class="rule-body">
+              <div class="ex">
+                <div><b>A 캠페인 · CPM 10,000원</b><span class="tg">이상적 CTR 1.0%</span><br>1,000번 노출 중 10명 클릭 → 클릭 1번에 1,000원</div>
+                <div><b>B 캠페인 · CPM 12,000원 (20% 비쌈)</b><span class="tg">이상적 CTR 1.2%</span><br>지금은 10명 클릭(1.0%) → 클릭 1번에 1,200원. 12명이 눌러야(1.2%) 클릭 1번에 1,000원으로 A와 같아져요</div>
+              </div>
+              <p>둘 다 CTR 1%여도 B는 클릭을 20% 비싸게 사고 있어요. 클릭이 모자라면 구매(CVR)를 20% 더 받아도 됩니다.</p>
+              <p>그래서 CPM이 다른 캠페인을 CTR 하나로 비교하면 판단이 틀릴 수 있어요.</p>
+            </div>
+          </div>
+          <div class="rule">
+            <button type="button" class="rule-h" aria-expanded="false"><span class="n">4</span><span><span class="rt">CPM이 비싸면 CVR로 갚아야 한다</span><span class="rd">CPM 2배(CTR 그대로)면 CVR도 2배여야 본전</span></span><span class="tog">자세히</span></button>
+            <div class="rule-body">
+              <div class="ex">
+                <div><b>A 넓은 타겟 · CPM 5,000원</b><span class="tg">이상적 CVR 1%</span><br>CTR 1% → 클릭 1번에 500원. CVR 1%면 구매 1건에 50,000원</div>
+                <div><b>B 구매 의향 높은 타겟 · CPM 10,000원 (2배)</b><span class="tg">이상적 CVR 2%</span><br>CTR 1% → 클릭 1번에 1,000원. CVR 2%여야 구매 1건에 50,000원으로 A와 같아져요</div>
+              </div>
+              <p>CTR이 같으면 CPM이 오른 만큼 클릭이 비싸지고, 그 차이는 <b>CVR</b>이 메워야 해요.</p>
+              <p>그래서 CPM이 높다고 바로 나쁜 캠페인은 아니에요. 리타겟팅·관심사 타겟처럼 비싼 대신 잘 사는 사람에게 보여주는 경우가 많아요. <b>CPM이 오른 만큼 CVR도 올랐는지</b> 같이 보세요. 반대로 CPM이 싸도 CVR이 더 많이 떨어지면 손해예요.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="gloss" id="gloss">
+        <div class="bh"><h3>용어 사전</h3><span class="r">광고비 → 노출 → 클릭 → 전환 → 매출 순서<button type="button" class="btn" id="glossTog" aria-expanded="false">펼치기</button></span></div>
+        <div class="grid2 gloss2 gloss-body">
+          <div>
+            <div class="gh">노출 · 클릭</div>
+            <div class="row term-row"><b>CPM</b><span class="sub">광고를 1,000번 보여주는 데 드는 돈</span><span class="f">광고비 ÷ 노출수 × 1,000</span></div>
+            <div class="row term-row"><b>노출수</b><span class="sub">광고가 보여진 횟수</span><span class="f">광고비 ÷ CPM × 1,000</span></div>
+            <div class="row term-row"><b>CTR</b><span class="sub">광고를 본 사람 중 누른 비율 (클릭률)</span><span class="f">클릭수 ÷ 노출수</span></div>
+            <div class="row term-row"><b>클릭수</b><span class="sub">광고를 누른 횟수</span><span class="f">노출수 × CTR</span></div>
+            <div class="row term-row"><b>CPC</b><span class="sub">클릭 1번에 드는 돈</span><span class="f">광고비 ÷ 클릭수</span></div>
+          </div>
+          <div>
+            <div class="gh">전환 · 매출</div>
+            <div class="row term-row"><b>CVR</b><span class="sub">누른 사람 중 구매한 비율 (전환율)</span><span class="f">전환수 ÷ 클릭수</span></div>
+            <div class="row term-row"><b>전환수</b><span class="sub">광고를 누르고 구매까지 한 횟수</span><span class="f">클릭수 × CVR</span></div>
+            <div class="row term-row"><b>CPA</b><span class="sub">구매 1건을 만드는 데 든 광고비</span><span class="f">광고비 ÷ 전환수</span></div>
+            <div class="row term-row"><b>객단가</b><span class="sub">구매 1건의 평균 금액</span><span class="f">매출 ÷ 전환수</span></div>
+            <div class="row term-row"><b>ROAS</b><span class="sub">광고비 대비 매출. 100%면 쓴 만큼 벌었다는 뜻</span><span class="f">매출 ÷ 광고비</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 목표 역산 -->
+  <section id="s2">
+    <div class="side"><div class="no">02</div><h2>목표 ROAS까지 <br>가는 두 가지 방법</h2><p class="sub">내 숫자와 목표를 넣으면 같은 광고비로 목표까지 가는 길을 계산해요.</p></div>
+    <div class="main stack">
+      <div>
+        <div class="bh"><h3>내 광고 지표</h3><span class="r">노란 칸만 넣으면 나머지는 자동 계산<button type="button" class="btn" id="resetSample">예시 숫자로 초기화</button></span></div>
+        <div class="scroll-x">
+          <table class="t metric">
+            <tr><th>직접 입력</th><th>광고비</th><th>노출수</th><th>클릭수</th><th>전환수</th><th>매출액</th></tr>
+            <tr><td>절대 수치</td>
+              <td><label class="in"><input id="raw-spend" data-g="raw" data-k="spend" inputmode="decimal" aria-label="광고비"><u>원</u></label></td>
+              <td><label class="in"><input id="raw-imp" data-g="raw" data-k="imp" inputmode="decimal" aria-label="노출수"><u>회</u></label></td>
+              <td><label class="in"><input id="raw-clicks" data-g="raw" data-k="clicks" inputmode="decimal" aria-label="클릭수"><u>회</u></label></td>
+              <td><label class="in"><input id="raw-conv" data-g="raw" data-k="conv" inputmode="decimal" aria-label="전환수"><u>건</u></label></td>
+              <td><label class="in"><input id="raw-rev" data-g="raw" data-k="rev" inputmode="decimal" aria-label="매출액"><u>원</u></label></td></tr>
+          </table>
+          <table class="t metric calc">
+            <tr><th>자동 계산</th><th>CPM</th><th>CTR</th><th>CPC</th><th>CVR</th><th>CPA</th><th>객단가</th><th>ROAS</th></tr>
+            <tr><td>상대 지표</td><td id="mv-cpm"></td><td id="mv-ctr"></td><td id="mv-cpc"></td><td id="mv-cvr"></td><td id="mv-cpa"></td><td id="mv-aov"></td><td id="mv-roas"></td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="grid2">
+        <div>
+          <div class="bh"><h3>A. 하나만 바꾼다면</h3><span class="r">목표 ROAS <label class="in goal-in"><input id="goal2" inputmode="decimal" aria-label="목표 ROAS"><u>%</u></label></span></div>
+          <div id="ways"></div>
+          <p class="note" id="aSum"></p>
+        </div>
+        <div>
+          <div class="bh"><h3>B. 여러 지표를 함께</h3><span class="r"><button type="button" class="btn" id="wiFromB">균등 분배</button><button type="button" class="btn" id="wiReset">지금 값으로</button></span></div>
+          <div id="wiRows"></div>
+          <div class="kpi" id="wiRes"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 진단 -->
+  <section id="s3">
+    <div class="side"><div class="no">03</div><h2>지금 지표 <br>진단하기</h2><p class="sub">지금 지표가 <b>02-B 균등 분배 목표</b> 대비 어디에 있는지 봐요.</p></div>
+    <div class="main stack">
+      <div class="bench" id="bench"></div>
+      <div class="grid3" id="diag">
+      <div id="quad1"></div>
+      <div id="quad2"></div>
+      <div>
+        <div class="bh"><h3>필요한 최소 CTR</h3><span class="r">CPM × CVR</span></div>
+        <div class="scroll-x" id="heat"></div>
+        <div class="heat-key"><span><b class="t-green">초록</b> 통과</span><span>진한 회색 조금 부족(20% 이내)</span><span>흐린 회색 미달</span><span><b class="t-red">빨강</b> 지금</span><span><b class="t-blue">파란 밑줄</b> 가장 가까운 통과</span></div>
+        <p class="note" id="heatGo"></p>
+        <p class="note" id="heatNote"></p>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 예산 -->
+  <section id="s4">
+    <div class="side"><div class="no">04</div><h2>예산을 <br>바꾸면?</h2><p class="sub">광고비와 지표를 움직여 보세요. 증액 시 효율 저하까지 반영해요.</p></div>
+    <div class="main stack">
+      <div class="sim">
+        <div>
+          <div class="bh"><h3>바꿔 보기</h3></div>
+          <div id="levers"></div>
+          <div class="foot"><label class="chk"><input type="checkbox" id="real">증액 시 효율 저하 반영</label><button type="button" class="btn" id="resetAft">처음 숫자로</button></div>
+        </div>
+        <div>
+          <div class="bh"><h3>퍼널</h3><span class="r key"><span><i style="height:4px;background:var(--line-2)"></i>지금</span><span><i style="height:4px;background:var(--blue)"></i>예상</span><span><i style="border-left:1.5px dashed var(--ink-2);width:1px;height:10px;border-radius:0"></i>예상 광고비</span></span></div>
+          <div id="funnel"></div>
+          <p class="note">지표 줄을 누르면 왼쪽 슬라이더로 이동해요. <b>내가 바꿈</b> = 직접 바꾼 지표 · <span class="t-red" style="font-weight:700">예산 영향</span> = 광고비 증감으로 바뀐 지표</p>
+        </div>
+        <div class="out">
+          <div class="bh"><h3>결과</h3></div>
+          <div class="kpi" id="fnRoas"></div>
+          <div class="msgs" id="msgs"></div>
+        </div>
+      </div>
+      <div>
+        <div class="bh"><h3>시나리오 비교</h3></div>
+        <div class="scroll-x"><table class="t scen" id="scen"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>입력한 숫자는 이 브라우저에만 저장됩니다.</span>
+    <span class="credit">Ad Metrics Simulator · <span style="white-space:nowrap">Yujeong Kim · 2026</span></span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+  const div = (a, b) => (b ? a / b : 0);
+
+  /* ---------- 계산 (v2와 동일) ---------- */
+  function calc(d) {
+    const imp = div(d.spend, d.cpm) * 1000, clicks = imp * d.ctr, conv = clicks * d.cvr, rev = conv * d.aov;
+    return Object.assign({}, d, { imp, clicks, conv, rev, cpc: div(d.spend, clicks), cpa: div(d.spend, conv), roas: div(rev, d.spend) });
+  }
+  // 예산 효율 저하 ('보통'): 광고비 k배 → CPM k^0.15, CTR k^-0.07, CVR k^-0.13. 감액 시 효과는 절반
+  function budgetEffect(k) {
+    const f = k >= 1 ? 1 : 0.5;
+    return { cpm: Math.pow(k, 0.15 * f), ctr: Math.pow(k, -0.07 * f), cvr: Math.pow(k, -0.13 * f) };
+  }
+
+  /* ---------- 표시 ---------- */
+  const won = (v) => (isNum(v) ? Math.round(v).toLocaleString('ko-KR') + '원' : '–');
+  const cnt = (v, u) => (isNum(v) ? (v < 100 ? (Math.round(v * 10) / 10).toLocaleString('ko-KR') : Math.round(v).toLocaleString('ko-KR')) + u : '–');
+  const pct = (v) => (isNum(v) ? +(v * 100).toFixed(2) + '%' : '–');
+  const roas = (v) => (isNum(v) ? (v * 100).toFixed(1) + '%' : '–'); // ROAS는 어디서나 소수점 한 자리
+  const chg = (r) => (!isNum(r) || Math.abs(r) < 0.0005 ? '–' : (r > 0 ? '+' : '') + (r * 100).toFixed(1) + '%');
+  const tone = (r, dir) => (!isNum(r) || Math.abs(r) < 0.0005 || !dir ? 'flat' : r * dir > 0 ? 'up' : 'down');
+
+  const K = {
+    spend: { nm: '광고비', kind: 'won', fmt: won, dir: 0 },
+    cpm:   { nm: 'CPM', kind: 'won', fmt: won, dir: -1 },
+    ctr:   { nm: 'CTR', kind: 'pct', fmt: pct, dir: 1 },
+    cvr:   { nm: 'CVR', kind: 'pct', fmt: pct, dir: 1 },
+    aov:   { nm: '객단가', kind: 'won', fmt: won, dir: 1 }
+  };
+  const KEYS = ['spend', 'cpm', 'ctr', 'cvr', 'aov'];
+  const RKEYS = ['spend', 'imp', 'clicks', 'conv', 'rev'];
+  const kindOf = (g) => (g === 'raw' ? 'won' : null);
+  const rawFromCur = (c) => { const imp = div(c.spend, c.cpm) * 1000, clicks = imp * c.ctr, conv = clicks * c.cvr; return { spend: c.spend, imp, clicks, conv, rev: conv * c.aov }; };
+  const curFromRaw = (r) => ({ spend: r.spend, cpm: div(r.spend, r.imp) * 1000, ctr: div(r.clicks, r.imp), cvr: div(r.conv, r.clicks), aov: div(r.rev, r.conv) });
+
+  function toText(v, kind) {
+    if (!isNum(v)) return '';
+    if (kind === 'won') return Math.round(v).toLocaleString('ko-KR');
+    if (kind === 'pct') return String(+(v * 100).toFixed(2));
+    return String(+(v * 100).toFixed(1));
+  }
+  function parse(t, kind) {
+    const s = String(t).replace(/[^0-9.]/g, '');
+    if (!s || s === '.') return NaN;
+    const v = parseFloat(s);
+    return kind === 'won' ? v : v / 100;
+  }
+
+  /* ---------- 상태 (v2와 같은 저장 키 → 기존 입력값 그대로 이어짐) ---------- */
+  const SAMPLE = { spend: 10000000, cpm: 10000, ctr: 0.01, cvr: 0.02, aov: 50000 };
+  const KEY = 'ad-sim-basic-v2';
+  let hadWi = false;
+  let S = { cur: Object.assign({}, SAMPLE), aft: Object.assign({}, SAMPLE), real: true, goal: 1.3, mode: 'raw', raw: rawFromCur(SAMPLE), wi: { ctr: 10, cvr: 0, aov: 0, cpm: 0 } };
+  try {
+    const sv = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (sv && sv.cur && sv.aft) {
+      KEYS.forEach((k) => { if (isNum(sv.cur[k])) S.cur[k] = sv.cur[k]; if (isNum(sv.aft[k])) S.aft[k] = sv.aft[k]; });
+      S.raw = rawFromCur(S.cur);
+      if (sv.raw && sv.mode !== 'rate') RKEYS.forEach((k) => { if (isNum(sv.raw[k])) S.raw[k] = sv.raw[k]; });
+      if (typeof sv.real === 'boolean') S.real = sv.real;
+      if (isNum(sv.goal)) S.goal = sv.goal;
+      if (sv.wi) { hadWi = true; ['ctr', 'cvr', 'aov', 'cpm'].forEach((k) => { if (isNum(sv.wi[k])) S.wi[k] = sv.wi[k]; }); }
+    }
+  } catch (_) {}
+  let t = null;
+  const save = () => { clearTimeout(t); t = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) {} }, 300); };
+
+  /* ---------- 화면 만들기 (한 번) ---------- */
+  const unit = (k) => (K[k].kind === 'won' ? '원' : '%');
+  $('#levers').innerHTML = KEYS.map((k, i) => {
+    const max = k === 'spend' ? 200 : 100;
+    return '<div class="row lv-row' + (i === 0 ? ' first' : '') + '" data-k="' + k + '"><span>' + K[k].nm + '</span>' +
+      '<span class="rng" style="--p:' + (50 / (max + 50)) + '"><input type="range" id="rng-' + k + '" data-k="' + k + '" min="-50" max="' + max + '" step="1" aria-label="' + K[k].nm + ' 변화율"><span class="now" aria-hidden="true"></span></span>' +
+      '<label class="in"><input id="aft-' + k + '" data-g="aft" data-k="' + k + '" inputmode="decimal" aria-label="바꾼 ' + K[k].nm + '"><u>' + unit(k) + '</u></label></div>';
+  }).join('');
+  const WIK = ['cpm', 'ctr', 'cvr', 'aov']; // 광고비 흐름 순서
+  $('#wiRows').innerHTML = WIK.map((k) =>
+    '<div class="row b-row"><span>' + K[k].nm + '</span><span class="sub" id="wiv-' + k + '"></span>' +
+    '<label class="in"><input data-wt="' + k + '" inputmode="decimal" aria-label="목표 ' + K[k].nm + '"><u>' + unit(k) + '</u></label></div>').join('');
+
+  /* ---------- 그리기 ---------- */
+  function effective() {
+    const k = div(S.aft.spend, S.cur.spend) || 1;
+    const e = S.real ? budgetEffect(k) : { cpm: 1, ctr: 1, cvr: 1 };
+    return { d: { spend: S.aft.spend, cpm: S.aft.cpm * e.cpm, ctr: S.aft.ctr * e.ctr, cvr: S.aft.cvr * e.cvr, aov: S.aft.aov }, e, k };
+  }
+
+  function render() {
+    // 입력칸 값 동기화 (입력 중인 칸은 건드리지 않음)
+    document.querySelectorAll('input[data-g]').forEach((el) => {
+      if (el === document.activeElement) return;
+      const g = el.dataset.g, k = el.dataset.k;
+      el.value = toText(S[g][k], g === 'raw' ? 'won' : K[k].kind);
+    });
+    const now = calc(S.cur);
+    const mv = { cpm: won(now.cpm), ctr: pct(now.ctr), cpc: won(now.cpc), cvr: pct(now.cvr), cpa: won(now.cpa), aov: won(now.aov), roas: roas(now.roas) };
+    Object.keys(mv).forEach((k) => { $('#mv-' + k).textContent = mv[k]; });
+    const g2 = $('#goal2'); if (document.activeElement !== g2) g2.value = toText(S.goal, 'roas');
+    $('#real').checked = S.real;
+
+    const typed = calc(S.aft);
+    const E = effective();
+    const aft = calc(E.d);
+
+    KEYS.forEach((k) => {
+      const r = div(S.aft[k], S.cur[k]) - 1;
+      const rg = $('#rng-' + k); rg.value = Math.round(r * 100);
+      rg.style.setProperty('--f', ((rg.value - rg.min) / (rg.max - rg.min) * 100) + '%');
+    });
+
+    // 시나리오 비교표
+    {
+      const n0 = (v) => (isNum(v) ? Math.round(v).toLocaleString('ko-KR') : '–');
+      const cols = [
+        ['광고비', 'spend', n0, 0], ['CPM', 'cpm', n0, -1], ['노출수', 'imp', n0, 1], ['CTR', 'ctr', pct, 1],
+        ['클릭수', 'clicks', n0, 1], ['CPC', 'cpc', n0, -1], ['CVR', 'cvr', pct, 1], ['전환수', 'conv', n0, 1],
+        ['CPA', 'cpa', n0, -1], ['매출액', 'rev', n0, 1], ['ROAS', 'roas', roas, 1]
+      ];
+      const rOk = aft.roas >= S.goal;
+      $('#scen').innerHTML =
+        '<thead><tr><th></th>' + cols.map((c) => '<th>' + c[0] + '</th>').join('') + '</tr></thead><tbody>' +
+        '<tr><td>지금</td>' + cols.map((c) => '<td' + (c[1] === 'roas' ? ' class="hl"' : '') + '>' + c[2](now[c[1]]) + '</td>').join('') + '</tr>' +
+        '<tr><td>예상</td>' + cols.map((c) => '<td' + (c[1] === 'roas' ? ' class="hl ' + (rOk ? 'up' : 'down') + '"' : '') + '>' + c[2](aft[c[1]]) + '</td>').join('') + '</tr>' +
+        '<tr class="d"><td>변화</td>' + cols.map((c) => { const r = div(aft[c[1]], now[c[1]]) - 1; const tx = chg(r); return '<td class="' + (tx === '–' ? 'flat' : tone(r, c[3]) === 'flat' ? 'flat' : tone(r, c[3])) + '">' + (tx === '–' ? '0%' : tx) + '</td>'; }).join('') + '</tr></tbody>';
+    }
+
+    // 퍼널: 광고비 → 노출 → 클릭 → 전환 → 매출. 막대 = 지금(회색, 고정)·예상(파랑, 지금 대비 비율만큼 늘고 줄어듦)
+    // '지금' 기준으로 눈금을 고정 → 슬라이더를 움직여도 회색 막대는 그대로, 파란 막대만 움직임
+    // 광고비·매출은 같은 '원' 눈금(매출 막대가 점선(예상 광고비)을 넘으면 ROAS 100% 이상). 노출·클릭·전환은 흐름 모양만
+    const BASE = 40; // 지금 값 중 큰 쪽(광고비·매출)을 화면 40%로 → 2.5배까지 여유
+    const u = BASE / (Math.max(now.spend, now.rev) || 1);
+    const spendNowW = now.spend * u;
+    const W = [spendNowW, spendNowW * 0.86, spendNowW * 0.72, spendNowW * 0.58];
+    const cap = (w) => Math.min(Math.max(w, 0), 100);
+    const stage = (i, lb, a, b, f, dir) => {
+      const r = div(b, a) - 1, tx = chg(r);
+      let wa, wb, mark = '';
+      if (i === 4) { wa = a * u; wb = b * u; mark = '<span class="mk" style="left:' + cap(aft.spend * u).toFixed(1) + '%" title="예상 광고비"></span>'; }
+      else if (i === 0) { wa = a * u; wb = b * u; }
+      else { wa = W[i]; wb = W[i] * div(b, a); }
+      const over = wb > 100;
+      return '<div class="row st-row"><span class="lb">' + lb + '</span>' +
+        '<span class="bars"><i class="a" style="width:' + cap(wa).toFixed(1) + '%"></i><i class="b' + (over ? ' over' : '') + '" style="width:' + cap(wb).toFixed(1) + '%"></i>' + mark + '</span>' +
+        '<span class="v"><b>' + f(b) + '</b><span class="cap">지금 ' + f(a) + (tx === '–' ? '' : ' · <span class="' + tone(r, dir) + '">' + tx + '</span>') + '</span></span></div>';
+    };
+    const op = (sym, k) => {
+      const typedMoved = Math.abs(div(S.aft[k], S.cur[k]) - 1) > 0.0005, effMoved = !typedMoved && Math.abs(div(aft[k], now[k]) - 1) > 0.0005;
+      const cls = typedMoved ? ' on' : effMoved ? ' eff' : '';
+      return '<div class="op"><button type="button" class="fn-pill' + cls + '" data-k="' + k + '" title="누르면 왼쪽 ' + K[k].nm + ' 슬라이더로 이동">' + sym + ' ' + K[k].nm + ' ' + K[k].fmt(now[k]) + (Math.abs(div(aft[k], now[k]) - 1) > 0.0005 ? ' → ' + K[k].fmt(aft[k]) : '') + (typedMoved ? '<span class="tag">내가 바꿈</span>' : effMoved ? '<span class="tag">예산 영향</span>' : '') + '</button></div>';
+    };
+    const rOk = aft.roas >= S.goal;
+    setTimeout(() => hiLink(LINK.k), 0); // 다시 그린 뒤에도 짝꿍 강조 유지
+    $('#funnel').innerHTML =
+      stage(0, '광고비', now.spend, aft.spend, won, 0) + op('÷', 'cpm') +
+      stage(1, '노출수', now.imp, aft.imp, (v) => cnt(v, '회'), 1) + op('×', 'ctr') +
+      stage(2, '클릭수', now.clicks, aft.clicks, (v) => cnt(v, '회'), 1) + op('×', 'cvr') +
+      stage(3, '전환수', now.conv, aft.conv, (v) => cnt(v, '건'), 1) + op('×', 'aov') +
+      stage(4, '매출', now.rev, aft.rev, won, 1);
+    $('#fnRoas').innerHTML = '<span class="cap">예상 ROAS</span><div class="v ' + (rOk ? 't-blue' : 't-red') + '"><span class="from">' + roas(now.roas) + ' →</span>' + roas(aft.roas) + '</div>' +
+      '<p class="verdict ' + (rOk ? 'ok' : 'no') + '">목표 ' + roas(S.goal) + (rOk ? ' 통과' : ' 미달') + '</p>';
+
+    // 해석 문장 — 순서 = 퍼널·슬라이더 순서: 광고비 → CPM → CTR → CVR → 객단가
+    const m = [];
+    const r = (k) => div(S.aft[k], S.cur[k]) - 1;
+    const moved = (k) => Math.abs(r(k)) > 0.0005;
+    if (moved('spend')) {
+      const rs = r('spend');
+      const gap = div(aft.rev, typed.rev) - 1;
+      if (S.real && rs > 0) m.push('광고비를 ' + chg(rs) + ' 늘리면 더 비싼 자리, 덜 관심 있는 사람에게까지 광고가 나가서 CPM은 ' + chg(div(aft.cpm, typed.cpm) - 1) + ', CTR은 ' + chg(div(aft.ctr, typed.ctr) - 1) + ', CVR은 ' + chg(div(aft.cvr, typed.cvr) - 1) + ' 변한다고 가정했어요. 그래서 매출은 효율이 그대로일 때보다 ' + (Math.abs(gap) * 100).toFixed(1) + '% 적은 ' + won(aft.rev) + '으로 예상돼요.');
+      else if (S.real) m.push('광고비를 줄이면 매출도 줄지만, 효율이 낮던 노출부터 빠져서 ROAS는 조금 올라가요.');
+      else m.push('현실 반영을 끈 상태라 광고비를 바꾼 만큼 매출도 똑같이 바뀌고 ROAS는 그대로예요. 실제로는 그렇지 않은 경우가 많아요.');
+    }
+    if (moved('cpm')) m.push('CPM이 ' + chg(r('cpm')) + ' 바뀌면 같은 돈으로 보여줄 수 있는 횟수가 ' + (r('cpm') > 0 ? '줄어들어 뒤의 숫자가 모두 줄어요' : '늘어나 뒤의 숫자가 모두 늘어요') + '. CPM이 오르면 CTR이나 CVR도 그만큼 좋아져야 본전이에요.');
+    if (moved('ctr')) m.push('CTR이 ' + chg(r('ctr')) + ' 바뀌면 같은 노출에서 클릭이 그만큼 ' + (r('ctr') > 0 ? '늘어' : '줄어') + ' 구매·매출도 같은 비율로 따라 움직여요. CPC는 반대로 ' + (r('ctr') > 0 ? '내려가요' : '올라가요') + '.');
+    if (moved('cvr')) m.push('CVR이 ' + chg(r('cvr')) + ' 바뀌면 클릭 수는 그대로인데 구매·매출만 ' + (r('cvr') > 0 ? '늘어요' : '줄어요') + '. 클릭 이후(상세페이지·가격·혜택)가 결정하는 지표예요.');
+    if (moved('aov')) m.push('객단가는 전환수는 그대로 두고 매출만 바꿔요. 그래서 CPA는 변하지 않고 ROAS만 ' + (r('aov') > 0 ? '올라가요' : '내려가요') + '.');
+    if (!m.length) m.push('왼쪽 슬라이더를 움직여 보세요. 지표 하나를 10% 바꾸면 어떤 숫자가 함께 바뀌는지 보입니다.');
+    $('#msgs').innerHTML = m.map((x) => '<p>' + x + '</p>').join('');
+
+    renderGoal(now);
+    renderWI(now);
+    renderBench(now);
+    renderQuads(now);
+  }
+
+  // 3단계 히트맵: CPM 5단계 × CVR 5단계 → 필요한 최소 CTR
+  function renderBench(now) {
+    const g = S.goal;
+    const cs = [0.5, 0.75, 1, 1.25, 1.5];
+    const ps = [0.6, 0.8, 1, 1.2, 1.5];
+    let h = '<table class="t heat"><thead><tr><th>CPM ↓ CVR →</th>' +
+      cs.map((x) => '<th' + (x === 1 ? ' class="now"' : '') + '>' + pct(now.cvr * x) + (x === 1 ? '<small>지금</small>' : '') + '</th>').join('') + '</tr></thead><tbody>';
+    const reqOf = (x, y) => (now.cpm * y) * g / (1000 * now.cvr * x * now.aov);
+    const curOk = now.ctr >= reqOf(1, 1);
+    let tgt = null;
+    if (!curOk) {
+      let best = Infinity;
+      ps.forEach((y, yi) => cs.forEach((x, xi) => {
+        if (now.ctr < reqOf(x, y)) return;
+        const d = Math.abs(xi - cs.indexOf(1)) + Math.abs(yi - ps.indexOf(1));
+        if (d < best) { best = d; tgt = x + '_' + y; }
+      }));
+    }
+    ps.forEach((y) => {
+      h += '<tr><td' + (y === 1 ? ' class="now"' : '') + '>' + won(now.cpm * y) + (y === 1 ? ' <span class="cap">지금</span>' : '') + '</td>';
+      cs.forEach((x) => {
+        const req = reqOf(x, y);
+        const cls = now.ctr >= req ? 'ok' : now.ctr >= req * 0.8 ? 'near' : 'no';
+        const isCur = x === 1 && y === 1, isTgt = tgt === x + '_' + y;
+        h += '<td class="' + cls + (isCur ? ' cur' : '') + (isTgt ? ' tgt' : '') + '">' + (isCur ? '<span class="circ">' + pct(req) + '</span>' : pct(req)) + '</td>';
+      });
+      h += '</tr>';
+    });
+    $('#heat').innerHTML = h + '</tbody></table>';
+    if (curOk) {
+      $('#heatGo').innerHTML = '<b>이미 통과</b> · 지금 CTR ' + pct(now.ctr) + '로 목표 ROAS ' + roas(g) + '를 낼 수 있어요.';
+    } else {
+      const needCvr = now.cpm * g / (1000 * now.ctr * now.aov);
+      const needCpm = now.ctr * 1000 * now.cvr * now.aov / g;
+      $('#heatGo').innerHTML = '<b>목표 달성까지</b> CTR ' + pct(now.ctr) + ' 그대로라면 CVR ' + pct(now.cvr) + ' → <b>' + pct(needCvr) + '</b>, 또는 CPM ' + won(now.cpm) + ' → <b>' + won(needCpm) + '</b>' + (tgt ? '' : ' (표 범위 밖이에요)') + '.';
+    }
+    $('#heatNote').innerHTML = '칸 숫자는 목표를 내는 데 필요한 최소 CTR이에요. 아래로 갈수록 CPM이 비싸져 필요한 CTR이 오르고, 오른쪽으로 갈수록 CVR이 높아져 필요한 CTR이 내려가요.';
+  }
+
+  /* 2단계 방법 B */
+  function renderWI(now) {
+    const mm = {}; WIK.forEach((k) => { mm[k] = 1 + S.wi[k] / 100; });
+    const nd = Object.assign({}, S.cur, { ctr: S.cur.ctr * mm.ctr, cvr: S.cur.cvr * mm.cvr, aov: S.cur.aov * mm.aov, cpm: S.cur.cpm * mm.cpm });
+    const nx = calc(nd);
+    WIK.forEach((k) => {
+      $('#wiv-' + k).textContent = K[k].fmt(now[k]) + ' →';
+      const ti = document.querySelector('input[data-wt="' + k + '"]');
+      if (ti !== document.activeElement) ti.value = toText(nd[k], K[k].kind);
+    });
+    const ok = nx.roas >= S.goal - 1e-9;
+    $('#wiRes').innerHTML = '<span class="cap">함께 바꾸면 ROAS</span><div class="v ' + (ok ? 't-blue' : 't-red') + '"><span class="from">' + roas(now.roas) + ' →</span>' + roas(nx.roas) + '</div>' +
+      '<p class="sub">같은 광고비로 매출 ' + won(now.rev) + ' → ' + won(nx.rev) + ' · CPA ' + won(now.cpa) + ' → ' + won(nx.cpa) + '</p>';
+  }
+
+  /* 2단계 방법 A: 목표 ROAS에서 거꾸로 계산 */
+  function renderGoal(now) {
+    const g = S.goal;
+    const need = div(g, now.roas);
+    if (!isNum(need) || need <= 0) { $('#aSum').innerHTML = '목표 ROAS를 입력하세요.'; $('#ways').innerHTML = ''; return; }
+    if (need <= 1) {
+      $('#ways').innerHTML = '<div class="a-empty">지금 ROAS <b>' + roas(now.roas) + '</b>로 이미 목표 ' + roas(g) + '를 넘고 있어요. 목표를 더 높여 보세요.</div>';
+      $('#aSum').innerHTML = '';
+      return;
+    }
+    $('#aSum').innerHTML = '아래 중 <b>하나만</b> 이만큼 바꿔도 목표 ROAS ' + roas(g) + ' 달성';
+    const row = (nm, hint, nowV, val, fmt, lower) =>
+      '<div class="row a-row"><span>' + nm + '</span><span class="num t-3">' + fmt(nowV) + '</span><span class="num"><span class="to">' + fmt(val) + '</span> ' + (lower ? '이하' : '이상') + '</span><span class="sub">' + hint + '</span></div>';
+    $('#ways').innerHTML = [
+      row('CPM', '타겟·지면 조정', now.cpm, now.cpm / need, won, true),
+      row('CTR', '소재·문구 개선', now.ctr, now.ctr * need, pct, false),
+      row('CPC', '입찰·소재 효율', now.cpc, now.cpc / need, won, true),
+      row('CVR', '상세페이지·혜택', now.cvr, now.cvr * need, pct, false),
+      row('CPA', '구매 효율', now.cpa, now.cpa / need, won, true),
+      row('객단가', '세트·묶음 판매', now.aov, now.aov * need, won, false)
+    ].join('');
+  }
+
+  // 3단계 사분면: 기준 = 2단계 방법 B 목표값. 위쪽 행/왼쪽 열 = 목표 이상
+  function renderQuads(now) {
+    const b = {}; ['ctr', 'cvr', 'cpm'].forEach((k) => { b[k] = S.cur[k] * (1 + S.wi[k] / 100); });
+    const hi = (k) => (k === 'cpm' ? now[k] > b[k] * 1.005 : now[k] >= b[k]); // CPM은 목표와 같으면(0.5% 이내) 목표 이내로 봄
+    const met = (k) => (k === 'cpm' ? !hi(k) : hi(k));
+    // 지금 칸 색: 둘 다 충족 = 파랑 / 둘 다 미달 = 빨강 / 하나만 = 회색
+    const sig = (a, c) => (met(a) && met(c) ? 'sb' : !met(a) && !met(c) ? 'sr' : 'sm');
+    // 비교 기준 한 줄: 어떤 숫자와 비교 중인지 보이고, 02-B로 바로 이동
+    const over = calc(S.cur).roas >= S.goal;
+    // 지금 02-B 값이 '균등 분배' 그대로인지 (직접 조율했으면 그렇게 표시)
+    const needE = div(S.goal, calc(S.cur).roas), upE = needE > 1 ? Math.ceil((Math.pow(needE, 1 / 3) - 1) * 1000) / 10 : 0;
+    const isEven = ['ctr', 'cvr', 'aov'].every((k) => Math.abs(S.wi[k] - upE) < 0.05) && Math.abs(S.wi.cpm) < 0.05;
+    $('#bench').className = 'bench' + (over ? ' over' : '');
+    $('#bench').innerHTML = over
+      ? '<span class="lab">비교 기준</span><span>지금 ROAS ' + roas(now.roas) + '가 이미 목표 ' + roas(S.goal) + '를 넘어서, 02-B 목표값이 지금 값과 같아요. 목표 ROAS를 높이면 진단이 달라져요.</span><a href="#s2">02-B에서 바꾸기 →</a>'
+      : '<span class="lab">비교 기준 · 02-B ' + (isEven ? '균등 분배' : '직접 조율한') + ' 목표값</span>' + (isEven ? '<span class="cap">CTR·CVR·객단가를 똑같이 +' + (+S.wi.ctr.toFixed(1)) + '%씩</span>' : '') + '<span>CTR <b>' + pct(b.ctr) + '</b></span><span>CVR <b>' + pct(b.cvr) + '</b></span><span>CPM <b>' + won(b.cpm) + '</b></span><a href="#s2">02-B에서 바꾸기 →</a>';
+    const cpmSame = Math.abs(b.cpm / now.cpm - 1) < 0.005;
+    const quad = (title, sub, rowK, colK, rowNm, colNm, cells, note, num) => {
+      const ri = hi(rowK) ? 0 : 1, ci = hi(colK) ? 0 : 1, sc = sig(rowK, colK);
+      let q = '<div class="bh"><h3>' + title + '</h3><span class="r">' + sub + '</span></div><div class="quad">' +
+        '<span class="qh' + (ci === 0 ? ' on' : '') + '">' + colNm + ' 목표 이상</span><span class="qh' + (ci === 1 ? ' on' : '') + '">' + colNm + ' 목표 미만</span>';
+      [0, 1].forEach((rr) => {
+        [0, 1].forEach((cc) => {
+          const [t1, d1] = cells[rr][cc];
+          const on = rr === ri && cc === ci;
+          q += '<div class="q' + (on ? ' now ' + sc : '') + '"><span class="rowlab">' + rowNm + ' ' + (rr === 0 ? '목표 이상' : '목표 미만') + '</span><b>' + (on ? '<span class="circ">' + t1 + '</span><span class="tag">지금</span>' : t1) + '</b>' + d1 + '</div>';
+        });
+      });
+      return q + '</div><p class="note">' + note + '<span class="qnum">' + num + '</span></p>';
+    };
+    $('#quad1').innerHTML = quad('CTR × CVR', '반응과 전환', 'ctr', 'cvr', 'CTR', 'CVR', [
+      [['둘 다 좋음', '소재와 랜딩 모두 목표 이상. 예산 증액 후보.'], ['클릭은 되는데 구매가 안 됨', '약속과 랜딩·상품이 다르거나 호기심 클릭. 랜딩·오퍼·타겟 의도 점검.']],
+      [['유입은 적지만 사는 사람은 삼', '소재 후킹이 약해요. 소재 테스트가 우선.'], ['타겟부터 다시', '타겟·소재·랜딩 전반을 다시 점검.']]
+    ], 'CTR은 눈길을 끄는 힘(소재), CVR은 사게 만드는 힘(랜딩·상품·혜택)이에요. 둘은 곱해져서 ROAS에 같은 크기로 영향을 줘요. 낮은 쪽부터 고치는 게 가장 빨라요.',
+      '지금 CTR ' + pct(now.ctr) + ' · 목표 ' + pct(b.ctr) + ' / 지금 CVR ' + pct(now.cvr) + ' · 목표 ' + pct(b.cvr));
+    $('#quad2').innerHTML = quad('CPM × CTR', '단가와 반응', 'cpm', 'ctr', 'CPM', 'CTR', [
+      [['비싼 지면, 높은 반응', 'CTR이 CPM보다 더 큰 비율로 높으면 괜찮아요. CPC로 확인.'], ['비싸고 반응도 낮음', '가장 나쁜 조합. 타겟 과밀·소재 피로 점검.']],
+      [['싸고 반응 좋음', '가장 좋은 조합. 확장 여지가 있어요.'], ['싼 데는 이유가 있음', '반응 낮은 지면일 수 있어요. CPC·CVR로 실제 효율 확인.']]
+    ], 'CPC = CPM ÷ (1,000 × CTR)이라, CPM이 20% 올라도 CTR이 20% 오르면 CPC는 그대로예요. 비싼 만큼 반응이 따라오는지가 핵심이에요. (원리 3)',
+      '지금 CPC ' + won(now.cpc) + ' · 목표 기준 CPC ' + won(div(b.cpm, 1000 * b.ctr)) + (cpmSame && !over ? '<span class="warn">CPM 목표가 지금 값과 같아서 CPM은 늘 \'목표 이내\'로 나와요. 02-B에서 CPM 목표를 직접 낮추면 진단돼요.</span>' : ''));
+  }
+
+  /* ---------- 슬라이더 ↔ 퍼널 지표 줄 짝꿍 강조 ---------- */
+  const LINK = { k: null, t: 0 };
+  function hiLink(k) {
+    document.querySelectorAll('.link-hi').forEach((e) => e.classList.remove('link-hi'));
+    if (!k) return;
+    document.querySelectorAll('#levers > [data-k="' + k + '"], .fn-pill[data-k="' + k + '"]').forEach((e) => e.classList.add('link-hi'));
+  }
+  const setLink = (k) => { clearTimeout(LINK.t); LINK.k = k; hiLink(k); };
+  const dropLink = (ms) => { clearTimeout(LINK.t); LINK.t = setTimeout(() => { LINK.k = null; hiLink(null); }, ms); };
+  const linkEl = (e) => e.target.closest && e.target.closest('#levers > [data-k], .fn-pill[data-k]');
+  document.addEventListener('mouseover', (e) => { const el = linkEl(e); if (el) setLink(el.dataset.k); });
+  document.addEventListener('mouseout', (e) => {
+    const el = linkEl(e);
+    if (el && !(e.relatedTarget && el.contains(e.relatedTarget)) && !(document.activeElement && el.contains(document.activeElement))) dropLink(150);
+  });
+  document.addEventListener('focusin', (e) => { const r = e.target.closest && e.target.closest('#levers > [data-k]'); if (r) setLink(r.dataset.k); });
+  document.addEventListener('focusout', (e) => { if (e.target.closest && e.target.closest('#levers > [data-k]')) dropLink(600); });
+  document.addEventListener('input', (e) => { const r = e.target.closest && e.target.closest('#levers > [data-k]'); if (r) { setLink(r.dataset.k); if (document.activeElement !== e.target) dropLink(1200); } });
+  document.addEventListener('click', (e) => {
+    const pill = e.target.closest && e.target.closest('.fn-pill[data-k]');
+    if (!pill) return;
+    const row = document.querySelector('#levers > [data-k="' + pill.dataset.k + '"]');
+    if (!row) return;
+    const rc = row.getBoundingClientRect();
+    if (rc.top < 0 || rc.bottom > innerHeight) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    row.classList.remove('link-flash'); void row.offsetWidth; row.classList.add('link-flash');
+    const rng = row.querySelector('input[type=range]'); if (rng) rng.focus({ preventScroll: true });
+  });
+
+  /* ---------- 이벤트 ---------- */
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el.type === 'range' && el.dataset.k) {
+      S.aft[el.dataset.k] = S.cur[el.dataset.k] * (1 + Number(el.value) / 100);
+    } else if (el.dataset.g) {
+      const g = el.dataset.g, k = el.dataset.k;
+      const v = parse(el.value, g === 'raw' ? 'won' : K[k].kind);
+      if (!isNum(v) || v <= 0) return;
+      if (g === 'raw') {
+        // 절대 수치 → 비율 재계산, '바꾼 후'는 같은 비율 유지
+        S.raw[k] = v;
+        const next = curFromRaw(S.raw);
+        KEYS.forEach((x) => { const ratio = div(S.aft[x], S.cur[x]) || 1; S.cur[x] = next[x]; S.aft[x] = next[x] * ratio; });
+        evenSplit(); // 내 지표가 바뀌면 방법 B 목표값도 새 숫자 기준으로 다시 나눔
+      } else S[g][k] = v;
+    } else if (el.dataset && el.dataset.wt) {
+      const k = el.dataset.wt;
+      const v = parse(el.value, K[k].kind);
+      if (!isNum(v) || v <= 0) return;
+      S.wi[k] = (v / S.cur[k] - 1) * 100;
+    } else if (el.id === 'goal2') {
+      const v = parse(el.value, 'roas'); if (!isNum(v) || v <= 0) return; S.goal = v; evenSplit(); // 목표가 바뀌면 방법 B도 다시 나눔
+    } else if (el.id === 'real') S.real = el.checked;
+    else return;
+    render(); save();
+  });
+  document.addEventListener('change', (e) => { if (e.target.id === 'real') { S.real = e.target.checked; render(); save(); } });
+  document.addEventListener('focusout', () => setTimeout(render, 0));
+
+  // 원리 펼치기: 줄을 누르면 하나씩, '모두 펼치기'로 한 번에
+  const setRule = (el, open) => { el.classList.toggle('open', open); el.querySelector('.rule-h').setAttribute('aria-expanded', String(open)); el.querySelector('.tog').textContent = open ? '접기' : '자세히'; };
+  const syncAll = () => { const all = [...document.querySelectorAll('.rule')].every((x) => x.classList.contains('open')); $('#rulesAll').textContent = all ? '모두 접기' : '모두 펼치기'; $('#rulesAll').setAttribute('aria-expanded', String(all)); };
+  document.querySelectorAll('.rule-h').forEach((h) => h.addEventListener('click', () => { const el = h.closest('.rule'); setRule(el, !el.classList.contains('open')); syncAll(); }));
+  $('#rulesAll').addEventListener('click', () => { const rules = [...document.querySelectorAll('.rule')]; const open = !rules.every((x) => x.classList.contains('open')); rules.forEach((x) => setRule(x, open)); syncAll(); });
+  // 용어 사전 펼치기
+  $('#glossTog').addEventListener('click', () => { const gl = $('#gloss'); const open = !gl.classList.contains('open'); gl.classList.toggle('open', open); $('#glossTog').textContent = open ? '접기' : '펼치기'; $('#glossTog').setAttribute('aria-expanded', String(open)); });
+
+  // 숫자 칸을 누르면 기존 값 전체 선택 → 바로 새 숫자로 덮어쓰기
+  let justFocused = null;
+  document.addEventListener('focusin', (e) => {
+    const el = e.target;
+    if (el.tagName !== 'INPUT' || el.getAttribute('inputmode') !== 'decimal') return;
+    justFocused = el;
+    el.select();
+    setTimeout(() => { if (document.activeElement === el) el.select(); }, 0);
+  });
+  document.addEventListener('mouseup', (e) => {
+    if (justFocused && e.target === justFocused) e.preventDefault();
+    justFocused = null;
+  });
+  // 균등 분배: CTR·CVR·객단가에 똑같이 나눔(올림해야 반올림 오차로 목표에 살짝 못 미치는 일이 없음)
+  function evenSplit() {
+    const need = div(S.goal, calc(S.cur).roas);
+    const up = need > 1 ? Math.ceil((Math.pow(need, 1 / 3) - 1) * 1000) / 10 : 0;
+    S.wi = { ctr: up, cvr: up, aov: up, cpm: 0 };
+  }
+  if (!hadWi) evenSplit();
+  $('#wiFromB').addEventListener('click', () => { evenSplit(); render(); save(); });
+  $('#wiReset').addEventListener('click', () => { S.wi = { ctr: 0, cvr: 0, aov: 0, cpm: 0 }; render(); save(); });
+  // 예시 숫자로 초기화 — 실수 방지: 첫 클릭은 '한 번 더 누르면 초기화', 3초 안에 다시 누르면 실행
+  let armT = 0;
+  $('#resetSample').addEventListener('click', () => {
+    const btn = $('#resetSample');
+    if (!btn.classList.contains('armed')) {
+      btn.classList.add('armed'); btn.textContent = '한 번 더 누르면 초기화';
+      clearTimeout(armT); armT = setTimeout(() => { btn.classList.remove('armed'); btn.textContent = '예시 숫자로 초기화'; }, 3000);
+      return;
+    }
+    clearTimeout(armT); btn.classList.remove('armed'); btn.textContent = '예시 숫자로 초기화';
+    S.cur = Object.assign({}, SAMPLE); S.aft = Object.assign({}, SAMPLE); S.raw = rawFromCur(SAMPLE);
+    S.goal = 1.3; S.real = true; evenSplit();
+    document.activeElement && document.activeElement.blur && document.activeElement.blur();
+    render(); save();
+  });
+  $('#resetAft').addEventListener('click', () => { S.aft = Object.assign({}, S.cur); render(); save(); });
+
+  render();
+})();
+</script>
+
+</body>
+</html>
